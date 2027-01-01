@@ -6,3 +6,166 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+enum Role {
+  PATRON
+  ASSISTANT
+  LIBRARIAN
+  ACQUISITIONS
+  ADMIN
+}
+
+enum CopyStatus {
+  AVAILABLE
+  ON_LOAN
+  RESERVED
+  LOST
+  DAMAGED
+  WITHDRAWN
+}
+
+enum ReservationStatus {
+  ACTIVE
+  FULFILLED
+  EXPIRED
+  CANCELLED
+}
+
+enum OrderStatus {
+  REQUESTED
+  APPROVED
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  fullName     String
+  role         Role     @default(PATRON)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  patron       PatronProfile?
+  notifications Notification[]
+  finesRecorded Fine[]  @relation("RecordedFines")
+}
+
+model PatronProfile {
+  id             Int      @id @default(autoincrement())
+  userId         Int      @unique
+  user           User     @relation(fields: [userId], references: [id])
+  membershipType String   @default("STUDENT") // STUDENT, FACULTY, STAFF
+  phone          String?
+  status         String   @default("ACTIVE") // ACTIVE, SUSPENDED, EXPIRED
+  expiryDate     DateTime @default(now())
+  loans          Loan[]
+  reservations   Reservation[]
+  fines          Fine[]
+}
+
+model Book {
+  id          Int        @id @default(autoincrement())
+  title       String
+  author      String
+  isbn        String     @unique
+  publisher   String?
+  edition     String?
+  year        Int?
+  category    String
+  copies      BookCopy[]
+  reservations Reservation[]
+}
+
+model BookCopy {
+  id              Int        @id @default(autoincrement())
+  bookId          Int
+  book            Book       @relation(fields: [bookId], references: [id])
+  accessionNumber String     @unique
+  status          CopyStatus @default(AVAILABLE)
+  loans           Loan[]
+}
+
+model Loan {
+  id              Int      @id @default(autoincrement())
+  copyId          Int
+  copy            BookCopy @relation(fields: [copyId], references: [id])
+  patronId        Int
+  patron          PatronProfile @relation(fields: [patronId], references: [id])
+  issueDate       DateTime @default(now())
+  dueDate         DateTime
+  returnDate      DateTime?
+  isReturned      Boolean  @default(false)
+  fine            Fine?
+}
+
+model Reservation {
+  id         Int               @id @default(autoincrement())
+  bookId     Int
+  book       Book              @relation(fields: [bookId], references: [id])
+  patronId   Int
+  patron     PatronProfile     @relation(fields: [patronId], references: [id])
+  createdAt  DateTime          @default(now())
+  status     ReservationStatus @default(ACTIVE)
+}
+
+model Fine {
+  id         Int           @id @default(autoincrement())
+  loanId     Int           @unique
+  loan       Loan          @relation(fields: [loanId], references: [id])
+  patronId   Int
+  patron     PatronProfile @relation(fields: [patronId], references: [id])
+  amount     Float
+  isPaid     Boolean       @default(false)
+  reason     String        @default("OVERDUE")
+  recordedBy Int?
+  recorder   User?         @relation("RecordedFines", fields: [recordedBy], references: [id])
+  createdAt  DateTime      @default(now())
+}
+
+model PurchaseOrder {
+  id            Int         @id @default(autoincrement())
+  title         String
+  author        String
+  quantity      Int         @default(1)
+  estimatedCost Float
+  supplier      String?
+  status        OrderStatus @default(REQUESTED)
+  createdAt     DateTime    @default(now())
+}
+
+model SerialTitle {
+  id         Int           @id @default(autoincrement())
+  title      String
+  supplier   String?
+  cost       Float?
+  issues     SerialIssue[]
+}
+
+model SerialIssue {
+  id            Int         @id @default(autoincrement())
+  serialTitleId Int
+  serialTitle   SerialTitle @relation(fields: [serialTitleId], references: [id])
+  issueNumber   String
+  receivedDate  DateTime    @default(now())
+  isMissing     Boolean     @default(false)
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  message   String
+  type      String   @default("INFO") // OVERDUE, RESERVATION, ANNOUNCEMENT
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
